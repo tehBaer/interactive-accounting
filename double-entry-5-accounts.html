@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Double Entry Ledger</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1a1208;
+    --paper: #f5f0e8;
+    --cream: #ede8d8;
+    --ledger: #2c1a0e;
+    --debit: #1a3a8b;
+    --credit: #8b6a00;
+    --gold: #b8860b;
+    --gold-light: #d4a843;
+    --line: #c8b89a;
+    --shadow: rgba(44,26,14,0.15);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--paper);
+    font-family: 'IBM Plex Sans', sans-serif;
+    color: var(--ink);
+    min-height: 100vh;
+    background-image:
+      repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 27px,
+        rgba(200,184,154,0.3) 27px,
+        rgba(200,184,154,0.3) 28px
+      );
+  }
+
+  header {
+    background: var(--ledger);
+    color: var(--paper);
+    padding: 28px 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 4px solid var(--gold);
+    position: relative;
+    overflow: hidden;
+  }
+  header::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(45deg, transparent, transparent 20px, rgba(184,134,11,0.04) 20px, rgba(184,134,11,0.04) 40px);
+  }
+
+  .header-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 2rem;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    position: relative;
+  }
+  .header-subtitle {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--gold-light);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-top: 4px;
+    position: relative;
+  }
+
+  .balance-badge {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.8rem;
+    background: transparent;
+    border: 1.5px solid var(--gold);
+    color: var(--gold-light);
+    padding: 8px 18px;
+    border-radius: 2px;
+    position: relative;
+    text-align: center;
+    letter-spacing: 0.08em;
+  }
+  .balance-badge .bal-label { font-size: 0.65rem; opacity: 0.7; display: block; margin-bottom: 2px; }
+  .balance-badge.unbalanced { border-color: #e04040; color: #e04040; animation: pulse 1s ease-in-out infinite; }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+  .main { max-width: 1100px; margin: 0 auto; padding: 32px 24px; }
+
+  /* ENTRY FORM */
+  .entry-form {
+    background: #fff;
+    border: 1.5px solid var(--line);
+    border-top: 4px solid var(--gold);
+    padding: 28px 32px;
+    margin-bottom: 32px;
+    box-shadow: 4px 4px 0 var(--shadow);
+  }
+  .form-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.2rem;
+    font-weight: 700;
+    margin-bottom: 20px;
+    color: var(--ledger);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .form-title::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 120px 120px;
+    gap: 12px;
+    align-items: end;
+    margin-bottom: 16px;
+  }
+  .form-group label {
+    display: block;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #888;
+    margin-bottom: 6px;
+  }
+  .form-group input, .form-group select {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1.5px solid var(--line);
+    background: var(--paper);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.85rem;
+    color: var(--ink);
+    outline: none;
+    transition: border-color 0.2s;
+    border-radius: 2px;
+  }
+  .form-group input:focus, .form-group select:focus { border-color: var(--gold); background: #fff; }
+
+  .btn {
+    padding: 10px 20px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    border: none;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all 0.15s;
+  }
+  .btn-debit { background: #1a3a8b; color: #fff; }
+  .btn-credit { background: #8b6a00; color: #fff; }
+  .btn-debit:hover { background: #122970; transform: translateY(-1px); }
+  .btn-credit:hover { background: #6b5200; transform: translateY(-1px); }
+  .btn-clear { background: transparent; color: #888; border: 1.5px solid var(--line); }
+  .btn-clear:hover { border-color: #888; color: var(--ink); }
+
+  .form-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  /* QUICK SCENARIOS */
+  .scenarios {
+    margin-bottom: 28px;
+  }
+  .scenario-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #888;
+    margin-bottom: 10px;
+  }
+  .scenario-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    padding: 6px 14px;
+    background: var(--cream);
+    border: 1px solid var(--line);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 0.75rem;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all 0.15s;
+    color: var(--ledger);
+  }
+  .chip:hover { background: var(--ledger); color: var(--paper); border-color: var(--ledger); }
+
+  /* LEDGER LAYOUT */
+  .ledger-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 28px; }
+
+  .ledger-book {
+    border: 1.5px solid var(--line);
+    background: #fff;
+    box-shadow: 3px 3px 0 var(--shadow);
+  }
+  .ledger-book-header {
+    padding: 10px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 2px solid var(--line);
+  }
+  .ledger-debit-header { background: #eff6ff; border-top: 4px solid var(--debit); }
+  .ledger-credit-header { background: #fffbeb; border-top: 4px solid var(--credit); }
+
+  .ledger-label {
+    font-family: 'Playfair Display', serif;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+  .debit-label { color: var(--debit); }
+  .credit-label { color: var(--credit); }
+
+  .ledger-total {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .ledger-cols {
+    display: grid;
+    grid-template-columns: 1fr 100px 80px;
+    padding: 6px 16px;
+    background: var(--cream);
+    border-bottom: 1px solid var(--line);
+  }
+  .ledger-col-hdr {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.6rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #999;
+  }
+  .ledger-col-hdr.right { text-align: right; }
+
+  .ledger-entries { min-height: 80px; max-height: 260px; overflow-y: auto; }
+
+  .ledger-row {
+    display: grid;
+    grid-template-columns: 1fr 100px 80px;
+    padding: 7px 16px;
+    border-bottom: 1px solid rgba(200,184,154,0.4);
+    animation: fadeIn 0.3s ease;
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+  .ledger-row:hover { background: rgba(200,184,154,0.2); }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:translateY(0); } }
+
+  .row-desc { font-size: 0.8rem; color: var(--ink); }
+  .row-date { font-family: 'IBM Plex Mono', monospace; font-size: 0.7rem; color: #999; margin-top: 1px; }
+  .row-account { font-family: 'IBM Plex Mono', monospace; font-size: 0.75rem; color: #666; }
+  .row-amount {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-align: right;
+  }
+  .row-amount.debit-amt { color: var(--debit); }
+  .row-amount.credit-amt { color: var(--credit); }
+
+  .empty-ledger {
+    padding: 24px 16px;
+    text-align: center;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75rem;
+    color: #bbb;
+    font-style: italic;
+  }
+
+  /* JOURNAL */
+  .journal-section {
+    background: #fff;
+    border: 1.5px solid var(--line);
+    border-top: 4px solid var(--ledger);
+    box-shadow: 3px 3px 0 var(--shadow);
+    margin-bottom: 28px;
+  }
+  .journal-header {
+    background: var(--ledger);
+    padding: 12px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .journal-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--paper);
+  }
+  .journal-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.78rem;
+  }
+  .journal-table th {
+    background: var(--cream);
+    padding: 8px 16px;
+    text-align: left;
+    font-size: 0.62rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #999;
+    border-bottom: 1px solid var(--line);
+    font-weight: 600;
+  }
+  .journal-table td { padding: 9px 16px; border-bottom: 1px solid rgba(200,184,154,0.35); vertical-align: middle; }
+  .journal-table tr:hover td { background: rgba(200,184,154,0.12); }
+
+  .j-debit { color: var(--debit); font-weight: 600; }
+  .j-credit { color: var(--credit); font-weight: 600; padding-left: 28px !important; }
+  .j-amount-dr { text-align: right; color: var(--debit); font-weight: 600; }
+  .j-amount-cr { text-align: right; color: var(--credit); font-weight: 600; }
+
+  .tag-dr {
+    display: inline-block;
+    padding: 1px 6px;
+    background: #eff6ff;
+    border: 1px solid #93c5fd;
+    border-radius: 2px;
+    font-size: 0.62rem;
+    color: var(--debit);
+    margin-right: 4px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+  }
+  .tag-cr {
+    display: inline-block;
+    padding: 1px 6px;
+    background: #fffbeb;
+    border: 1px solid #fcd34d;
+    border-radius: 2px;
+    font-size: 0.62rem;
+    color: var(--credit);
+    margin-right: 4px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+  }
+
+  /* TRIAL BALANCE */
+  .trial-section {
+    background: #fff;
+    border: 1.5px solid var(--line);
+    border-top: 4px solid var(--gold);
+    box-shadow: 3px 3px 0 var(--shadow);
+  }
+  .trial-header {
+    background: var(--gold);
+    padding: 12px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .trial-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--ledger);
+  }
+  .trial-table { width: 100%; border-collapse: collapse; font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; }
+  .trial-table th {
+    background: var(--cream);
+    padding: 8px 16px;
+    text-align: left;
+    font-size: 0.62rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #999;
+    border-bottom: 1px solid var(--line);
+    font-weight: 600;
+  }
+  .trial-table th:last-child, .trial-table th:nth-last-child(2) { text-align: right; }
+  .trial-table td { padding: 8px 16px; border-bottom: 1px solid rgba(200,184,154,0.35); }
+  .trial-table td:last-child, .trial-table td:nth-last-child(2) { text-align: right; }
+  .trial-total td { background: var(--cream); font-weight: 700; border-top: 2px solid var(--line); }
+  .trial-match td { background: #fffbeb; color: var(--credit); font-weight: 700; text-align: center; }
+  .trial-mismatch td { background: #eff6ff; color: var(--debit); font-weight: 700; text-align: center; }
+
+  .btn-reset {
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.4);
+    color: var(--paper);
+    padding: 5px 12px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all 0.15s;
+  }
+  .btn-reset:hover { background: rgba(255,255,255,0.1); }
+
+  /* REFERENCE PANEL */
+  .ref-panel {
+    background: #fff;
+    border: 1.5px solid var(--line);
+    border-top: 4px solid var(--ledger);
+    padding: 20px 24px;
+    margin-bottom: 24px;
+    box-shadow: 3px 3px 0 var(--shadow);
+  }
+  .ref-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--ledger);
+    margin-bottom: 14px;
+  }
+  .ref-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .ref-card {
+    padding: 12px 10px;
+    border: 1.5px solid var(--line);
+    border-radius: 2px;
+    text-align: center;
+  }
+  .ref-asset { border-top: 3px solid #2563eb; background: #eff6ff; }
+  .ref-liab  { border-top: 3px solid #9333ea; background: #faf5ff; }
+  .ref-equity{ border-top: 3px solid #0891b2; background: #ecfeff; }
+  .ref-revenue{ border-top: 3px solid #8b6a00; background: #fffbeb; }
+  .ref-expense{ border-top: 3px solid #1a3a8b; background: #eff6ff; }
+
+  .ref-num { font-family: 'IBM Plex Mono', monospace; font-size: 0.7rem; color: #aaa; margin-bottom: 2px; }
+  .ref-name { font-family: 'Playfair Display', serif; font-size: 0.85rem; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+  .ref-eg { font-size: 0.65rem; color: #888; margin-bottom: 8px; line-height: 1.3; }
+  .ref-rule { font-family: 'IBM Plex Mono', monospace; font-size: 0.72rem; display: flex; justify-content: center; gap: 8px; }
+  .ref-dr { color: var(--debit); font-weight: 600; }
+  .ref-cr { color: var(--credit); font-weight: 600; }
+
+  /* TOOLTIPS */
+  .tip-wrap { position: relative; display: inline-flex; align-items: center; }
+  .tip-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--line);
+    color: var(--ledger);
+    font-size: 0.6rem;
+    font-weight: 700;
+    font-family: 'IBM Plex Mono', monospace;
+    cursor: help;
+    margin-left: 6px;
+    flex-shrink: 0;
+    transition: background 0.15s;
+    user-select: none;
+    vertical-align: middle;
+  }
+  .tip-icon:hover { background: var(--gold); color: #fff; }
+
+  #global-tooltip {
+    display: none;
+    position: fixed;
+    z-index: 99999;
+    background: var(--ledger);
+    color: var(--paper);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    padding: 10px 14px;
+    border-radius: 4px;
+    width: 240px;
+    pointer-events: none;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  #global-tooltip::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 20px;
+    border: 6px solid transparent;
+    border-top-color: var(--ledger);
+  }
+  #global-tooltip.arrow-right::after { left: auto; right: 20px; }
+  #global-tooltip .tip-heading {
+    font-family: 'Playfair Display', serif;
+    font-size: 0.8rem;
+    font-weight: 700;
+    margin-bottom: 5px;
+    color: var(--gold-light);
+    display: block;
+  }
+  #global-tooltip .tip-eg {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255,255,255,0.12);
+    font-size: 0.7rem;
+    opacity: 0.8;
+    font-style: italic;
+    display: block;
+  }
+
+  @media (max-width: 700px) {
+    .ref-grid { grid-template-columns: repeat(2, 1fr); }
+    .form-grid { grid-template-columns: 1fr 1fr; }
+    .ledger-grid { grid-template-columns: 1fr; }
+    header { padding: 18px 20px; }
+    .header-title { font-size: 1.4rem; }
+    .main { padding: 20px 14px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="header-title">📒 Double Entry Ledger</div>
+    <div class="header-subtitle">Interactive Accounting Simulator</div>
+  </div>
+  <div class="balance-badge" id="balanceBadge">
+    <span class="bal-label">BOOKS STATUS</span>
+    <span id="balanceStatus">BALANCED ✓</span>
+  </div>
+</header>
+
+<div id="global-tooltip"></div>
+
+<div class="main">
+
+  <!-- QUICK SCENARIOS -->
+  <div class="scenarios">
+    <div class="scenario-title">Quick Scenarios — click to auto-fill</div>
+    <div class="scenario-chips">
+      <div class="chip" onclick="loadScenario('cash')">💵 Owner invests cash</div>
+      <div class="chip" onclick="loadScenario('supplies')">📦 Buy supplies (cash)</div>
+      <div class="chip" onclick="loadScenario('loan')">🏦 Take a bank loan</div>
+      <div class="chip" onclick="loadScenario('revenue')">💰 Earn service revenue</div>
+      <div class="chip" onclick="loadScenario('refund')">↩ Issue sales refund</div>
+      <div class="chip" onclick="loadScenario('rent')">🏠 Pay rent expense</div>
+      <div class="chip" onclick="loadScenario('equipment')">🖥 Buy equipment (credit)</div>
+    </div>
+  </div>
+
+  <!-- 5 ACCOUNT TYPES REFERENCE -->
+  <div class="ref-panel">
+    <div class="ref-title">The 5 Account Types</div>
+    <div class="ref-grid">
+      <div class="ref-card ref-asset">
+        <div class="ref-num">①</div>
+        <div class="ref-name">Assets <span class="tip-wrap"><span class="tip-icon" data-tip-title="Assets" data-tip-body="Things your business OWNS or is OWED. They have economic value." data-tip-eg="Cash, Equipment, Accounts Receivable, Inventory">?</span></span></div>
+        <div class="ref-eg">Cash, Equipment, Receivables</div>
+        <div class="ref-rule"><span class="ref-dr">Dr ↑</span> <span class="ref-cr">Cr ↓</span></div>
+      </div>
+      <div class="ref-card ref-liab">
+        <div class="ref-num">②</div>
+        <div class="ref-name">Liabilities <span class="tip-wrap"><span class="tip-icon" data-tip-title="Liabilities" data-tip-body="What your business OWES to others. Obligations that must be paid in the future." data-tip-eg="Bank Loan, Accounts Payable, Notes Payable">?</span></span></div>
+        <div class="ref-eg">Loans, Payables</div>
+        <div class="ref-rule"><span class="ref-dr">Dr ↓</span> <span class="ref-cr">Cr ↑</span></div>
+      </div>
+      <div class="ref-card ref-equity">
+        <div class="ref-num">③</div>
+        <div class="ref-name">Equity <span class="tip-wrap"><span class="tip-icon" data-tip-title="Equity" data-tip-body="The owner's stake in the business. What's left after liabilities are subtracted from assets." data-tip-eg="Capital invested, Retained earnings, Drawings (reduces equity)">?</span></span></div>
+        <div class="ref-eg">Capital, Drawings</div>
+        <div class="ref-rule"><span class="ref-dr">Dr ↓</span> <span class="ref-cr">Cr ↑</span></div>
+      </div>
+      <div class="ref-card ref-revenue">
+        <div class="ref-num">④</div>
+        <div class="ref-name">Revenue <span class="tip-wrap"><span class="tip-icon" data-tip-title="Revenue" data-tip-body="Income earned from your core business activities. Increases the owner's equity." data-tip-eg="Service fees, Sales, Rental income">?</span></span></div>
+        <div class="ref-eg">Sales, Service Income</div>
+        <div class="ref-rule"><span class="ref-dr">Dr ↓</span> <span class="ref-cr">Cr ↑</span></div>
+      </div>
+      <div class="ref-card ref-expense">
+        <div class="ref-num">⑤</div>
+        <div class="ref-name">Expenses <span class="tip-wrap"><span class="tip-icon" data-tip-title="Expenses" data-tip-body="Costs incurred to run the business. Reduces the owner's equity over time." data-tip-eg="Rent, Salaries, Utilities, Depreciation">?</span></span></div>
+        <div class="ref-eg">Rent, Salaries, Utilities</div>
+        <div class="ref-rule"><span class="ref-dr">Dr ↑</span> <span class="ref-cr">Cr ↓</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ENTRY FORM -->
+  <div class="entry-form">
+    <div class="form-title">New Journal Entry <span class="tip-wrap"><span class="tip-icon" data-tip-title="Double Entry Rule" data-tip-body="Every transaction affects at least TWO accounts — one debit and one credit — always for the same amount. This keeps the accounting equation balanced: Assets = Liabilities + Equity." data-tip-eg="If you post $500 debit, you must post $500 credit.">?</span></span></div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Description</label>
+        <input type="text" id="desc" placeholder="e.g. Paid rent for office" />
+      </div>
+      <div class="form-group">
+        <label>Debit Account <span class="tip-wrap"><span class="tip-icon" data-tip-title="What is a Debit?" data-tip-body="A debit is an entry on the LEFT side of an account. It increases Assets and Expenses, and decreases Liabilities, Equity, and Revenue." data-tip-eg="e.g. Buying equipment → Debit Equipment (asset goes up)">?</span></span></label>
+        <select id="debitAcc">
+          <option value="">— Select —</option>
+          <optgroup label="① Assets">
+            <option>Cash</option><option>Accounts Receivable</option>
+            <option>Supplies</option><option>Equipment</option><option>Prepaid Expense</option><option>Inventory</option>
+          </optgroup>
+          <optgroup label="② Liabilities">
+            <option>Accounts Payable</option><option>Notes Payable</option><option>Bank Loan</option>
+          </optgroup>
+          <optgroup label="③ Equity">
+            <option>Owner's Equity</option><option>Capital</option><option>Drawings</option>
+          </optgroup>
+          <optgroup label="④ Revenue (to reduce)">
+            <option>Service Revenue</option><option>Sales Revenue</option><option>Sales Returns</option>
+          </optgroup>
+          <optgroup label="⑤ Expenses">
+            <option>Rent Expense</option><option>Salary Expense</option>
+            <option>Utilities Expense</option><option>Supplies Expense</option>
+            <option>Depreciation Expense</option><option>Interest Expense</option>
+          </optgroup>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Credit Account <span class="tip-wrap"><span class="tip-icon" data-tip-title="What is a Credit?" data-tip-body="A credit is an entry on the RIGHT side of an account. It increases Liabilities, Equity, and Revenue, and decreases Assets and Expenses." data-tip-eg="e.g. Taking a loan → Credit Bank Loan (liability goes up)">?</span></span></label>
+        <select id="creditAcc">
+          <option value="">— Select —</option>
+          <optgroup label="① Assets (to reduce)">
+            <option>Cash</option><option>Accounts Receivable</option>
+            <option>Supplies</option><option>Equipment</option><option>Prepaid Expense</option><option>Inventory</option>
+          </optgroup>
+          <optgroup label="② Liabilities">
+            <option>Accounts Payable</option><option>Notes Payable</option><option>Bank Loan</option>
+          </optgroup>
+          <optgroup label="③ Equity">
+            <option>Owner's Equity</option><option>Capital</option><option>Drawings</option>
+          </optgroup>
+          <optgroup label="④ Revenue">
+            <option>Service Revenue</option><option>Sales Revenue</option>
+          </optgroup>
+          <optgroup label="⑤ Expenses (to reduce)">
+            <option>Rent Expense</option><option>Salary Expense</option>
+            <option>Utilities Expense</option><option>Supplies Expense</option>
+            <option>Depreciation Expense</option><option>Interest Expense</option>
+          </optgroup>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Amount ($)</label>
+        <input type="number" id="amount" placeholder="0.00" min="0" step="0.01" />
+      </div>
+      <div class="form-group">
+        <label>Date</label>
+        <input type="date" id="entryDate" />
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-debit" onclick="addEntry()">＋ Post Entry</button>
+      <button class="btn btn-clear" onclick="clearForm()">✕ Clear</button>
+    </div>
+  </div>
+
+  <!-- T-ACCOUNTS -->
+  <div class="ledger-grid">
+    <div class="ledger-book">
+      <div class="ledger-book-header ledger-debit-header">
+        <div class="ledger-label debit-label">⬅ DEBIT Side <span class="tip-wrap"><span class="tip-icon" data-tip-title="Debit (Dr) — Left Side" data-tip-body="Every transaction has a debit entry here. Debits increase Assets &amp; Expenses. They decrease Liabilities, Equity &amp; Revenue. Total debits must always equal total credits." data-tip-eg="Memory aid: Debit = Left side of the T">?</span></span></div>
+        <div class="ledger-total" id="debitTotal">$0.00</div>
+      </div>
+      <div class="ledger-cols">
+        <div class="ledger-col-hdr">Account / Description</div>
+        <div class="ledger-col-hdr right">From</div>
+        <div class="ledger-col-hdr right">Amount</div>
+      </div>
+      <div class="ledger-entries" id="debitEntries">
+        <div class="empty-ledger">No debit entries yet</div>
+      </div>
+    </div>
+    <div class="ledger-book">
+      <div class="ledger-book-header ledger-credit-header">
+        <div class="ledger-label credit-label">CREDIT Side ➡ <span class="tip-wrap tip-right"><span class="tip-icon" data-tip-title="Credit (Cr) — Right Side" data-tip-body="Every transaction has a credit entry here. Credits increase Liabilities, Equity &amp; Revenue. They decrease Assets &amp; Expenses. Must always balance with the debit side." data-tip-eg="Memory aid: Credit = Right side of the T">?</span></span></div>
+        <div class="ledger-total" id="creditTotal">$0.00</div>
+      </div>
+      <div class="ledger-cols">
+        <div class="ledger-col-hdr">Account / Description</div>
+        <div class="ledger-col-hdr right">From</div>
+        <div class="ledger-col-hdr right">Amount</div>
+      </div>
+      <div class="ledger-entries" id="creditEntries">
+        <div class="empty-ledger">No credit entries yet</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JOURNAL -->
+  <div class="journal-section">
+    <div class="journal-header">
+      <div class="journal-title">General Journal <span class="tip-wrap"><span class="tip-icon" style="background:rgba(255,255,255,0.25);color:#fff;" data-tip-title="What is the General Journal?" data-tip-body="The first place every transaction is recorded, in date order. Each entry shows the account debited (top) and credited (indented below) with equal amounts." data-tip-eg="Also called the book of original entry">?</span></span></div>
+      <button class="btn-reset" onclick="resetAll()">Reset All</button>
+    </div>
+    <table class="journal-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Account</th>
+          <th>Description</th>
+          <th style="text-align:right">Debit <span class="tip-wrap tip-right"><span class="tip-icon" data-tip-title="Debit Column" data-tip-body="The debited account is listed first (top line). Amount fills this column. Increases Assets and Expenses." data-tip-eg="e.g. Dr Rent Expense $1,200">?</span></span></th>
+          <th style="text-align:right">Credit <span class="tip-wrap tip-right"><span class="tip-icon" data-tip-title="Credit Column" data-tip-body="The credited account is indented (second line). Amount fills this column. Increases Liabilities, Equity and Revenue." data-tip-eg="e.g. Cr Cash $1,200">?</span></span></th>
+        </tr>
+      </thead>
+      <tbody id="journalBody">
+        <tr><td colspan="5" style="text-align:center;color:#bbb;font-style:italic;padding:20px;font-size:0.75rem">No entries posted yet</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- TRIAL BALANCE -->
+  <div class="trial-section">
+    <div class="trial-header">
+      <div class="trial-title">Trial Balance <span class="tip-wrap"><span class="tip-icon" style="background:rgba(44,26,14,0.2);color:var(--ledger);" data-tip-title="What is the Trial Balance?" data-tip-body="A summary listing all account balances. If total Debits = total Credits, the books are balanced — confirming no arithmetic errors were made in posting." data-tip-eg="A balanced trial balance doesn't guarantee no errors, but it's a key check!">?</span></span></div>
+    </div>
+    <table class="trial-table">
+      <thead>
+        <tr>
+          <th>Account</th>
+          <th style="text-align:right">Debit <span class="tip-wrap tip-right"><span class="tip-icon" data-tip-title="Debit Balances" data-tip-body="Accounts that have more debits than credits end up with a debit balance — typical for Assets and Expenses.">?</span></span></th>
+          <th style="text-align:right">Credit <span class="tip-wrap tip-right"><span class="tip-icon" data-tip-title="Credit Balances" data-tip-body="Accounts that have more credits than debits end up with a credit balance — typical for Liabilities, Equity and Revenue.">?</span></span></th>
+        </tr>
+      </thead>
+      <tbody id="trialBody">
+        <tr><td colspan="3" style="text-align:center;color:#bbb;font-style:italic;padding:20px;font-size:0.75rem">Post entries to see the trial balance</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+<script>
+  let entries = [];
+  let entryCounter = 1;
+
+  // Set today's date
+  document.getElementById('entryDate').value = new Date().toISOString().split('T')[0];
+
+  const scenarios = {
+    cash: { desc: "Owner invests cash into business", debit: "Cash", credit: "Capital", amount: 10000 },
+    supplies: { desc: "Purchased office supplies for cash", debit: "Supplies", credit: "Cash", amount: 500 },
+    loan: { desc: "Received bank loan", debit: "Cash", credit: "Bank Loan", amount: 25000 },
+    revenue: { desc: "Earned service revenue from client", debit: "Cash", credit: "Service Revenue", amount: 3000 },
+    rent: { desc: "Paid monthly office rent", debit: "Rent Expense", credit: "Cash", amount: 1200 },
+    equipment: { desc: "Purchased equipment on credit", debit: "Equipment", credit: "Accounts Payable", amount: 8500 },
+    refund: { desc: "Issued refund to customer", debit: "Sales Returns", credit: "Cash", amount: 200 }
+  };
+
+  function loadScenario(key) {
+    const s = scenarios[key];
+    document.getElementById('desc').value = s.desc;
+    document.getElementById('amount').value = s.amount;
+    // Set selects
+    setSelectByText('debitAcc', s.debit);
+    setSelectByText('creditAcc', s.credit);
+  }
+
+  function setSelectByText(id, text) {
+    const sel = document.getElementById(id);
+    for (let i = 0; i < sel.options.length; i++) {
+      if (sel.options[i].text === text) { sel.selectedIndex = i; return; }
+    }
+  }
+
+  function clearForm() {
+    document.getElementById('desc').value = '';
+    document.getElementById('debitAcc').value = '';
+    document.getElementById('creditAcc').value = '';
+    document.getElementById('amount').value = '';
+    document.getElementById('entryDate').value = new Date().toISOString().split('T')[0];
+  }
+
+  function addEntry() {
+    const desc = document.getElementById('desc').value.trim();
+    const debit = document.getElementById('debitAcc').value;
+    const credit = document.getElementById('creditAcc').value;
+    const amount = parseFloat(document.getElementById('amount').value);
+    const date = document.getElementById('entryDate').value;
+
+    if (!desc || !debit || !credit || !amount || !date) { alert('Please fill in all fields.'); return; }
+    if (debit === credit) { alert('Debit and credit accounts must be different.'); return; }
+    if (amount <= 0) { alert('Amount must be greater than zero.'); return; }
+
+    const entry = { id: entryCounter++, desc, debit, credit, amount, date };
+    entries.push(entry);
+    clearForm();
+    render();
+  }
+
+  function fmt(n) { return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function fmtDate(d) { const p = d.split('-'); return p[1]+'/'+p[2]+'/'+p[0].slice(2); }
+
+  function render() {
+    // T-Accounts
+    const debitEl = document.getElementById('debitEntries');
+    const creditEl = document.getElementById('creditEntries');
+    let debitSum = 0, creditSum = 0;
+
+    if (entries.length === 0) {
+      debitEl.innerHTML = '<div class="empty-ledger">No debit entries yet</div>';
+      creditEl.innerHTML = '<div class="empty-ledger">No credit entries yet</div>';
+    } else {
+      debitEl.innerHTML = entries.map(e => {
+        debitSum += e.amount;
+        return `<div class="ledger-row">
+          <div><div class="row-desc">${e.desc}</div><div class="row-date">${fmtDate(e.date)}</div></div>
+          <div class="row-account">${e.credit}</div>
+          <div class="row-amount debit-amt">${fmt(e.amount)}</div>
+        </div>`;
+      }).join('');
+      creditEl.innerHTML = entries.map(e => {
+        creditSum += e.amount;
+        return `<div class="ledger-row">
+          <div><div class="row-desc">${e.desc}</div><div class="row-date">${fmtDate(e.date)}</div></div>
+          <div class="row-account">${e.debit}</div>
+          <div class="row-amount credit-amt">${fmt(e.amount)}</div>
+        </div>`;
+      }).join('');
+    }
+
+    document.getElementById('debitTotal').textContent = fmt(debitSum);
+    document.getElementById('creditTotal').textContent = fmt(creditSum);
+
+    // Balance badge
+    const badge = document.getElementById('balanceBadge');
+    const statusEl = document.getElementById('balanceStatus');
+    if (entries.length === 0) {
+      badge.className = 'balance-badge';
+      statusEl.textContent = 'BALANCED ✓';
+    } else if (Math.abs(debitSum - creditSum) < 0.001) {
+      badge.className = 'balance-badge';
+      statusEl.textContent = 'BALANCED ✓';
+    } else {
+      badge.className = 'balance-badge unbalanced';
+      statusEl.textContent = 'UNBALANCED ✗';
+    }
+
+    // Journal
+    const jBody = document.getElementById('journalBody');
+    if (entries.length === 0) {
+      jBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#bbb;font-style:italic;padding:20px;font-size:0.75rem">No entries posted yet</td></tr>';
+    } else {
+      jBody.innerHTML = entries.map(e => `
+        <tr>
+          <td style="color:#888">${fmtDate(e.date)}</td>
+          <td><span class="tag-dr">Dr</span><span class="j-debit">${e.debit}</span></td>
+          <td>${e.desc}</td>
+          <td class="j-amount-dr">${fmt(e.amount)}</td>
+          <td></td>
+        </tr>
+        <tr>
+          <td></td>
+          <td><span class="tag-cr">Cr</span><span class="j-credit">${e.credit}</span></td>
+          <td style="color:#aaa;font-size:0.72rem;font-style:italic">&nbsp;</td>
+          <td></td>
+          <td class="j-amount-cr">${fmt(e.amount)}</td>
+        </tr>
+      `).join('');
+    }
+
+    // Trial Balance
+    const accountMap = {};
+    entries.forEach(e => {
+      if (!accountMap[e.debit]) accountMap[e.debit] = { debit: 0, credit: 0 };
+      if (!accountMap[e.credit]) accountMap[e.credit] = { debit: 0, credit: 0 };
+      accountMap[e.debit].debit += e.amount;
+      accountMap[e.credit].credit += e.amount;
+    });
+
+    const tBody = document.getElementById('trialBody');
+    if (Object.keys(accountMap).length === 0) {
+      tBody.innerHTML = '<tr><td colspan="3" style="text-align:center;color:#bbb;font-style:italic;padding:20px;font-size:0.75rem">Post entries to see the trial balance</td></tr>';
+    } else {
+      let totDr = 0, totCr = 0;
+      let rows = Object.entries(accountMap).map(([acct, vals]) => {
+        totDr += vals.debit;
+        totCr += vals.credit;
+        return `<tr>
+          <td>${acct}</td>
+          <td>${vals.debit > 0 ? fmt(vals.debit) : '—'}</td>
+          <td>${vals.credit > 0 ? fmt(vals.credit) : '—'}</td>
+        </tr>`;
+      }).join('');
+      const balanced = Math.abs(totDr - totCr) < 0.001;
+      rows += `<tr class="trial-total">
+        <td>TOTALS</td>
+        <td>${fmt(totDr)}</td>
+        <td>${fmt(totCr)}</td>
+      </tr>`;
+      rows += `<tr class="${balanced ? 'trial-match' : 'trial-mismatch'}">
+        <td colspan="3">${balanced ? '✓ Books are Balanced — Debits equal Credits' : '✗ Books are Unbalanced — Check your entries'}</td>
+      </tr>`;
+      tBody.innerHTML = rows;
+    }
+  }
+
+  function resetAll() {
+    if (entries.length === 0) return;
+    if (confirm('Reset all entries? This cannot be undone.')) {
+      entries = [];
+      entryCounter = 1;
+      render();
+    }
+  }
+
+  render();
+
+  // --- GLOBAL TOOLTIP ENGINE ---
+  const gTip = document.getElementById('global-tooltip');
+  document.addEventListener('mouseover', function(e) {
+    const icon = e.target.closest('.tip-icon');
+    if (!icon || !icon.dataset.tipTitle) return;
+    gTip.innerHTML =
+      `<span class="tip-heading">${icon.dataset.tipTitle}</span>` +
+      (icon.dataset.tipBody || '') +
+      (icon.dataset.tipEg ? `<span class="tip-eg">${icon.dataset.tipEg}</span>` : '');
+    gTip.style.display = 'block';
+    const r = icon.getBoundingClientRect();
+    const tw = 240, margin = 10;
+    let left = r.left + r.width / 2 - tw / 2;
+    let arrowRight = false;
+    if (left < margin) left = margin;
+    if (left + tw > window.innerWidth - margin) { left = window.innerWidth - tw - margin; arrowRight = true; }
+    const tipH = gTip.offsetHeight;
+    const top = r.top - tipH - 10;
+    gTip.style.left = left + 'px';
+    gTip.style.top = (top < margin ? r.bottom + 10 : top) + 'px';
+    gTip.classList.toggle('arrow-right', arrowRight);
+  });
+  document.addEventListener('mouseout', function(e) {
+    if (e.target.closest('.tip-icon')) gTip.style.display = 'none';
+  });
+  document.addEventListener('scroll', () => { gTip.style.display = 'none'; }, true);
+</script>
+</body>
+</html>
